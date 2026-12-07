@@ -6,3 +6,4 @@ __pycache__/
 experiments/*/data/
 experiments/*/*.safetensors
 experiments/*/*.log
+lab_ui.log

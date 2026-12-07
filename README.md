@@ -45,6 +45,14 @@ lab.toml        장비·버전 (모든 결과에 이 환경을 명시한다)
 - 우리가 만든 모델·팩·체크포인트: **`tnt-`** 접두사. 예 `tnt-tinygpt-1m`, `tnt-qwen4-35b-a3b-iq3`
 - 일지: `journal/Day_NNN.md`
 
+## 만져보기 (로컬 UI)
+
+```bash
+source .venv/bin/activate && python lab_ui.py   # → http://127.0.0.1:7860
+```
+
+탭 1 Grokking 학습을 숫자 바꿔 가며 실시간으로 · 탭 2 학습된 모델에 a+b 묻기, 어텐션, 임베딩 푸리에 스펙트럼 · 탭 3 Tiny GPT 생성.
+
 ## 환경
 
 `lab.toml` 참조. 실험 공용 가상환경은 저장소 루트의 `.venv` (uv, Python 3.12, MLX).
