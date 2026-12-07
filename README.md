@@ -1,4 +1,4 @@
-# tntlabs · Intelligence Lab
+# tnt-local-labs
 
 **Local. Efficient. Open. Personal.**
 
@@ -50,6 +50,6 @@ lab.toml        장비·버전 (모든 결과에 이 환경을 명시한다)
 `lab.toml` 참조. 실험 공용 가상환경은 저장소 루트의 `.venv` (uv, Python 3.12, MLX).
 
 ```bash
-cd ~/develop/tnt-lab && source .venv/bin/activate
+cd ~/develop/tnt-local-labs && source .venv/bin/activate
 cd experiments/001-tinygpt && python train.py 2000 && python inspect_model.py
 ```
