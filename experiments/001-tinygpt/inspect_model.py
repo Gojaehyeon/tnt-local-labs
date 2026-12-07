@@ -11,7 +11,7 @@ import mlx.core as mx
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-plt.rcParams["font.family"] = "AppleGothic"   # 한글 라벨용
+plt.rcParams["font.family"] = ["DejaVu Sans", "AppleGothic"]   # 한글 라벨용
 plt.rcParams["axes.unicode_minus"] = False
 from model import GPT
 

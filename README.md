@@ -29,7 +29,7 @@ lab.toml        장비·버전 (모든 결과에 이 환경을 명시한다)
 | # | 이름 | 상태 | 한 줄 결과 |
 |---|---|---|---|
 | 001 | [Tiny GPT from scratch](experiments/001-tinygpt/) | 완료 | 84만 파라미터, 84초 학습, 손실 4.17→1.63. 모음·구두점 군집과 단어 첫 글자 참조 헤드가 저절로 생김 |
-| 002 | Grokking 재현 | 예정 | (a+b) mod 97 |
+| 002 | [Grokking 재현](experiments/002-grokking/) | 완료 | (a+b) mod 97. 암기 200스텝 → 일반화 28,100스텝(140배 뒤). weight decay 0이면 3만 스텝에도 일반화 없음 |
 | 003 | Intelligence per Gigabyte | 예정 | Qwen4-35B-A3B 양자화 비트별 에이전트 코딩 성능 |
 
 ## 규칙
