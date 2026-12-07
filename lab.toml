@@ -1,0 +1,15 @@
+# 실험 환경. 모든 결과에 이 값을 함께 기록한다.
+[machine]
+name = "gos-macbook-pro-2"
+chip = "Apple M4 Max (12P+4E, 40-core GPU)"
+memory_gb = 64
+bandwidth_gbs = 546
+os = "macOS 27.0.1"
+
+[software]
+python = "3.12"
+mlx = "0.32.5"
+mlx_serve = "26.12.1"
+
+[models]
+local_coding = "mlx-community/Qwen4-35B-A3B-oQ4e-mtp"   # 4bit+MTP, 상주 35GB, 125~143 tok/s
