@@ -159,6 +159,49 @@ def generate(prompt, n, temp, seed):
     return "".join(st["itos"][int(i)] for i in out[0])
 
 
+
+# ──────────────────────────────────────────────────────────── Tiny GPT 만들기 (실시간 학습)
+def _gpt_module():
+    d = ROOT / "experiments/001-tinygpt"
+    spec = importlib.util.spec_from_file_location("tgpt_model", d / "model.py"); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    spec2 = importlib.util.spec_from_file_location("tgpt_data", d / "data.py"); dat = importlib.util.module_from_spec(spec2); spec2.loader.exec_module(dat)
+    return mod, dat
+
+
+def train_gpt(text_choice, n_layer, d_model, n_head, ctx, steps, lr, seed, every=100):
+    """제너레이터: every 스텝마다 (상태, 손실 곡선, 지금 모델이 뱉는 글) 을 내보낸다."""
+    mod, dat = _gpt_module()
+    path = {"셰익스피어 (영어, 1.1MB)": ROOT / "experiments/001-tinygpt/data/shakespeare.txt"}[text_choice]
+    tok, train, val = dat.load(str(path))
+    n_layer, d_model, n_head, ctx, steps, seed = int(n_layer), int(d_model), int(n_head), int(ctx), int(steps), int(seed)
+    if d_model % n_head: 
+        yield f"d_model({d_model})은 n_head({n_head})로 나누어떨어져야 합니다.", None, ""; return
+    model = mod.GPT(tok.vocab_size, ctx=ctx, d_model=d_model, n_layer=n_layer, n_head=n_head); mx.eval(model.parameters())
+    n_params = mod.n_params(model)
+    opt = optim.AdamW(learning_rate=lr, weight_decay=0.01)
+    lf = lambda m, x, y: nn.losses.cross_entropy(m(x), y, reduction="mean")
+    step_fn = nn.value_and_grad(model, lf)
+    key = mx.random.key(seed); log = []; t0 = time.time()
+    prompt = mx.array([tok.encode("\n")])
+    for step in range(steps + 1):
+        key, sub = mx.random.split(key)
+        x, y = dat.get_batch(train, 64, ctx, sub)
+        loss, grads = step_fn(model, x, y); opt.update(model, grads); mx.eval(model.parameters(), opt.state)
+        if step % every == 0 or step == steps:
+            key, s1, s2 = mx.random.split(key, 3)
+            vx, vy = dat.get_batch(val, 64, ctx, s1); vl = lf(model, vx, vy).item()
+            log.append(dict(step=step, train=loss.item(), val=vl))
+            sample = tok.decode(model.generate(prompt, 200, key=s2)[0])
+            STATE["gpt"] = dict(model=model, itos=tok.itos, stoi=tok.stoi, cfg=dict(ctx=ctx, d_model=d_model, n_layer=n_layer, n_head=n_head))
+            fig, ax = plt.subplots(figsize=(7, 3.6))
+            ax.plot([r["step"] for r in log], [r["train"] for r in log], label="train"); ax.plot([r["step"] for r in log], [r["val"] for r in log], label="val")
+            ax.axhline(math.log(tok.vocab_size), ls="--", c="gray", label=f"random ln({tok.vocab_size})={math.log(tok.vocab_size):.2f}")
+            ax.set_xlabel("step"); ax.set_ylabel("loss"); ax.legend(); ax.set_title(f"{n_layer}층 · d{d_model} · {n_head}헤드 · ctx{ctx} · {n_params:,} 파라미터"); plt.tight_layout()
+            msg = (f"step {step:,}/{steps:,} · {time.time()-t0:.0f}s · 파라미터 {n_params:,}개\n"
+                   f"train {loss.item():.3f}   val {vl:.3f}   (무작위 {math.log(tok.vocab_size):.2f})\n"
+                   f"정답 글자에 주는 평균 확률 ≈ {math.exp(-vl)*100:.0f}%  → 후보 65개를 {math.exp(vl):.1f}개로 좁힘")
+            yield msg, fig, sample; plt.close(fig)
+
 # ──────────────────────────────────────────────────────────── UI
 with gr.Blocks(title="tnt-local-labs") as demo:
     gr.Markdown("# tnt-local-labs · 실험 만져보기\nLocal. Efficient. Open. Personal.")
@@ -189,8 +232,23 @@ with gr.Blocks(title="tnt-local-labs") as demo:
             attn_plot = gr.Plot(label="어텐션"); fft_plot = gr.Plot(label="푸리에")
         ask.click(probe, [a_in, b_in], [ans, attn_plot, fft_plot])
         a_in.release(probe, [a_in, b_in], [ans, attn_plot, fft_plot]); b_in.release(probe, [a_in, b_in], [ans, attn_plot, fft_plot])
-    with gr.Tab("3 · Tiny GPT 생성"):
-        gr.Markdown("001에서 학습한 84만 파라미터 모델. 온도를 0.3으로 내리면 반복되고, 1.5로 올리면 글자가 깨진다.")
+    with gr.Tab("3 · Tiny GPT 만들기"):
+        gr.Markdown("**처음부터 학습시킨다.** 구조를 고르고 학습을 누르면 손실 곡선과 함께 **지금 이 순간 모델이 쓰는 글**이 100스텝마다 바뀐다. 무작위 글자 → 가짜 단어 → 대본 형식 → 문장. 층을 1로, 차원을 32로 줄여 얼마나 멍청해지는지, 2000스텝 뒤에도 더 돌리면 val이 멈추는지 보세요.")
+        with gr.Row():
+            text_in = gr.Dropdown(["셰익스피어 (영어, 1.1MB)"], value="셰익스피어 (영어, 1.1MB)", label="텍스트")
+            layer_in = gr.Slider(1, 8, value=4, step=1, label="층 (n_layer)")
+            dm_in = gr.Dropdown([32, 64, 128, 256], value=128, label="차원 (d_model)")
+            head_in = gr.Dropdown([1, 2, 4, 8], value=4, label="헤드 (n_head)")
+            ctx_in = gr.Dropdown([32, 64, 128, 256], value=256, label="컨텍스트 (ctx)")
+        with gr.Row():
+            gsteps = gr.Slider(200, 10000, value=2000, step=100, label="스텝"); glr = gr.Dropdown([1e-3, 3e-4, 3e-3], value=1e-3, label="학습률"); gseed2 = gr.Number(42, label="seed", precision=0)
+        gtrain = gr.Button("학습 시작", variant="primary")
+        gstatus = gr.Textbox(label="상태", lines=3)
+        with gr.Row():
+            gcurve = gr.Plot(label="손실"); gsample = gr.Textbox(label="지금 모델이 쓰는 글 (200자)", lines=12)
+        gtrain.click(train_gpt, [text_in, layer_in, dm_in, head_in, ctx_in, gsteps, glr, gseed2], [gstatus, gcurve, gsample])
+    with gr.Tab("4 · Tiny GPT 생성"):
+        gr.Markdown("탭3에서 방금 학습한 모델(없으면 001 저장본)로 생성. 온도를 0.3으로 내리면 반복되고, 1.5로 올리면 글자가 깨진다.")
         with gr.Row():
             prompt_in = gr.Textbox("ROMEO:\n", label="프롬프트", lines=2)
             n_in = gr.Slider(50, 600, value=300, step=50, label="글자 수"); temp_in = gr.Slider(0.2, 1.8, value=1.0, step=0.1, label="온도"); gseed = gr.Number(0, label="seed", precision=0)
